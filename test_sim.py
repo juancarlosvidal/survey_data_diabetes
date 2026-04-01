@@ -9,13 +9,14 @@ import torch
 
 from train import train_conformance_inference
 from data_sim import load_data
+from utils import get_device
 
 import logging
 # logging.basicConfig(format='%(asctime)s %(levelname)s %(filename)s:%(lineno)d %(message)s', level=logging.INFO)
 logging.basicConfig(format='%(message)s', level=logging.INFO)
 logging.getLogger("matplotlib").setLevel(logging.WARNING)
 
-device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+device = get_device()
 
 if __name__ == '__main__':
 
@@ -41,6 +42,16 @@ if __name__ == '__main__':
     learning_rate = args.learning_rate
     weight_decay = args.weight_decay
     # alpha = 0.1
+    patience_classification=4
+    min_delta_classification=0.0
+    patience_regression=6
+    min_delta_regression=0.0
+    dropout = 0.2
+    hidden_sizes_bc=[64]
+    hidden_sizes_rr=[64]
+
+
+    
 
     # Case 1
     comb_0 = ['X1', 'X2', 'X3', 'X4', 'X5']
@@ -122,12 +133,13 @@ if __name__ == '__main__':
                 learning_rate=learning_rate,
                 weight_decay=weight_decay,
                 alpha=alpha,
-                patience_classification=4,
-                min_delta_classification=0.0,
-                patience_regression=6,
-                min_delta_regression=0.0,
-                hidden_sizes_bc=[64],
-                hidden_sizes_rr=[64]
+                patience_classification=patience_classification,
+                min_delta_classification=min_delta_classification,
+                patience_regression=patience_regression,
+                min_delta_regression=min_delta_regression,
+                dropout=dropout,
+                hidden_sizes_bc=hidden_sizes_bc,
+                hidden_sizes_rr=hidden_sizes_rr
             )
 
             ci_result, correct = predictor.classify(test_data)

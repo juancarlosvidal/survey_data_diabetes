@@ -10,9 +10,9 @@ from sklearn.model_selection import KFold
 
 from train_bc import cv_loop_bc
 from train_rr import cv_loop_rr
-from utils import weighted_quantile
+from utils import weighted_quantile, get_device
 
-device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+device = get_device()
 
 
 ###############################################################################
@@ -113,7 +113,7 @@ class Predictor(object):
 
 def train_conformance_inference(data, n_folds, n_epochs, batch_size, learning_rate, weight_decay,
                                 alpha, patience_classification=5, min_delta_classification=0, patience_regression=5,
-                                min_delta_regression=0, hidden_sizes_bc=None, hidden_sizes_rr=None):
+                                min_delta_regression=0, dropout=0.20, hidden_sizes_bc=None, hidden_sizes_rr=None):
 
     n = len(data['y'])
     indices = random.sample(np.arange(n).tolist(), n)
@@ -143,6 +143,7 @@ def train_conformance_inference(data, n_folds, n_epochs, batch_size, learning_ra
         weight_decay=weight_decay,
         patience=patience_classification,
         min_delta=min_delta_classification,
+        dropout=dropout,
         hidden_sizes=hidden_sizes_bc
     )
 
@@ -174,6 +175,7 @@ def train_conformance_inference(data, n_folds, n_epochs, batch_size, learning_ra
         alpha=alpha,
         patience=patience_regression,
         min_delta=min_delta_regression,
+        dropout=dropout,
         hidden_sizes=hidden_sizes_rr
     )
 

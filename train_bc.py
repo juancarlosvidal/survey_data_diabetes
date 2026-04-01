@@ -12,7 +12,7 @@ import logging
 
 
 def cv_loop_bc(data, splits, n_epochs, batch_size, learning_rate, weight_decay,
-               patience=5, min_delta=0, hidden_sizes=None):
+               patience=5, min_delta=0, dropout=0.20, hidden_sizes=None):
 
     model = None
     min_loss = np.inf
@@ -33,6 +33,7 @@ def cv_loop_bc(data, splits, n_epochs, batch_size, learning_rate, weight_decay,
             weight_decay=weight_decay,
             patience=patience,
             min_delta=min_delta,
+            dropout=dropout,
             hidden_sizes=hidden_sizes
         )
 
@@ -46,7 +47,7 @@ def cv_loop_bc(data, splits, n_epochs, batch_size, learning_rate, weight_decay,
 
 # def run_fold(train_dl, val_dl, test_dl, n_epochs, learning_rate, weight_decay, best_error):
 def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, learning_rate, weight_decay,
-             patience=5, min_delta=0, hidden_sizes=None):
+             patience=5, min_delta=0, dropout=0.20, hidden_sizes=None):
 
     min_loss = np.inf
     best_model = None
@@ -70,7 +71,7 @@ def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, lea
     output_size = 1
     if hidden_sizes is None:
         hidden_sizes = [10, 5, 2]
-    model = BinaryClassificacionModel(input_size=input_size, output_size=output_size, hidden_sizes=hidden_sizes)
+    model = BinaryClassificacionModel(input_size=input_size, output_size=output_size, dropout=dropout, hidden_sizes=hidden_sizes)
 
     # Declaring the criterion
     criterion = CustomBCELoss()

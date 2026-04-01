@@ -1,0 +1,17 @@
+{
+  "run_id": "2026-02-15_194710",
+  "standardize": true,
+  "seed": 0,
+  "n_epochs": 300,
+  "batch_size": 16,
+  "learning_rate": 0.001,
+  "weight_decay": 0.01,
+  "patience": 4,
+  "min_delta": 0.0,
+  "dropout": 0.2,
+  "hidden_sizes": [
+    8,
+    4,
+    2
+  ]
+}

@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+from utils import get_device
 
 
 def init_weights(m):
@@ -26,7 +27,7 @@ class LogisticRegression(nn.Module):
 
 
 class BinaryClassificacionModel(nn.Module):
-    def __init__(self, input_size, output_size, hidden_sizes):
+    def __init__(self, input_size, output_size, dropout, hidden_sizes):
         super(BinaryClassificacionModel, self).__init__()
         if len(hidden_sizes) <= 0:
             raise Exception("Sorry, the number of hidden layers must be greater than 0")
@@ -36,11 +37,11 @@ class BinaryClassificacionModel(nn.Module):
             self.layers.append(nn.Linear(input_size, size))
             self.layers.append(nn.BatchNorm1d(size))
             self.layers.append(nn.ReLU())
-            self.layers.append(nn.Dropout(p=0.20))
+            self.layers.append(nn.Dropout(p=dropout))
             input_size = size  # For the next layer
         self.layers.append(nn.Linear(input_size, output_size))
         self.layers.append(nn.Sigmoid())
-        self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.device = get_device()
         self.to(self.device)
         self.layers.apply(init_weights)
 
@@ -111,7 +112,7 @@ class BinaryClassificacionModel(nn.Module):
 #         return self.layers(x)
 
 class RegressionModel(nn.Module):
-    def __init__(self, input_size, output_size, hidden_sizes):
+    def __init__(self, input_size, output_size, dropout, hidden_sizes):
         super(RegressionModel, self).__init__()
         if len(hidden_sizes) <= 0:
             raise Exception("Sorry, the number of hidden layers must be greater than 0")
@@ -121,10 +122,10 @@ class RegressionModel(nn.Module):
             self.layers.append(nn.Linear(input_size, size))
             self.layers.append(nn.BatchNorm1d(size))
             self.layers.append(nn.ReLU())
-            self.layers.append(nn.Dropout(p=0.20))
+            self.layers.append(nn.Dropout(p=dropout))
             input_size = size  # For the next layer
         self.layers.append(nn.Linear(input_size, output_size))
-        self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        self.device = get_device()
         self.to(self.device)
         self.layers.apply(init_weights)
 

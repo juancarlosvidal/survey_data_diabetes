@@ -9,6 +9,7 @@ import torch
 
 from train import train_conformance_inference
 from data_real import load_data
+from utils import get_device
 
 import logging
 # logging.basicConfig(format='%(asctime)s %(levelname)s %(filename)s:%(lineno)d %(message)s', level=logging.INFO)
@@ -39,6 +40,11 @@ if __name__ == '__main__':
     learning_rate = args.learning_rate
     weight_decay = args.weight_decay
     # alpha = 0.1
+    dropout = 0.2
+    patience=4
+    min_delta=0.0
+    hidden_sizes=[8, 4, 2]
+    # hidden_sizes=[10, 5, 2]
 
 
     # Bioch: A1c, FPG, cholesterol, triglycerides
@@ -143,9 +149,10 @@ if __name__ == '__main__':
             batch_size=batch_size,
             learning_rate=learning_rate,
             weight_decay=weight_decay,
-            patience=4,
-            min_delta=0.0,
-            hidden_sizes=[8, 4, 2]
+            patience=patience,
+            min_delta=min_delta,
+            dropout=dropout,
+            hidden_sizes=hidden_sizes
             # hidden_sizes=[10, 5, 2]
         )
 
@@ -163,7 +170,7 @@ if __name__ == '__main__':
         logging.info(result)
 
         model_ce.eval()
-        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        device = get_device()
         with torch.no_grad():
             yp = model_ce(torch.from_numpy(test_data['x']).to(device)).cpu().detach().numpy()
         results_test = compute_classification_metrics(test_data['w'], yp, test_data['y'])

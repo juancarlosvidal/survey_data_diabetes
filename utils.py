@@ -5,10 +5,20 @@ import logging
 from metrics import compute_metrics, compute_mean_metrics
 
 
+def get_device():
+    """Detecta el mejor dispositivo disponible: MPS (Mac ARM), CUDA (NVIDIA), o CPU"""
+    if torch.cuda.is_available():
+        return torch.device("cuda:0")
+    elif torch.backends.mps.is_available():
+        return torch.device("mps")
+    else:
+        return torch.device("cpu")
+
+
 def run_epoch(model, loader, criterion, optimizer, epoch=0, n_epochs=0,
               metric_type=0, train=True):
 
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    device = get_device()
 
     metrics = None
 
