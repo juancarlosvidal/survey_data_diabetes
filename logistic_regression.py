@@ -1,3 +1,5 @@
+# sklearn-based logistic regression cross-validation with hyperparameter search (C grid).
+# Used as a baseline comparison for the neural network models.
 import os
 import argparse
 import pandas as pd
@@ -7,12 +9,15 @@ import numpy as np
 from data_sim import load_data
 from utils import get_device
 
+# Detect and set the compute device (CPU/GPU)
 device = get_device()
 
 import logging
 
+# Configure logging to show only the message (no timestamp or level prefix)
 # logging.basicConfig(format='%(asctime)s %(levelname)s %(filename)s:%(lineno)d %(message)s', level=logging.INFO)
 logging.basicConfig(format="%(message)s", level=logging.INFO)
+# Suppress verbose matplotlib logs
 logging.getLogger("matplotlib").setLevel(logging.WARNING)
 
 from sklearn.model_selection import KFold
@@ -31,11 +36,18 @@ from sklearn.pipeline import make_pipeline
 def cv_loop_bc(data, splits, val_ratio=0.2, C_grid=(0.0)):
     # def cv_loop_bc(data, splits, val_ratio=0.2, C_grid=(0.01, 0.1, 1.0, 10.0, 100.0)):
     """
-    Validación cruzada con validación interna para seleccionar C.
-    Devuelve:
-      - lista de métricas por fold
-      - métricas medias
-      - mejor modelo (según test_accuracy)
+    Cross-validation loop with inner validation for hyperparameter C selection.
+
+    For each fold:
+      - Splits the training set into inner train / validation subsets.
+      - Selects the best regularization parameter C on the validation set.
+      - Retrains on train+val with the best C and evaluates on the test set.
+
+    Returns a dict with:
+      - 'folds': list of per-fold metric dicts
+      - 'mean_metrics': averaged metrics across all folds
+      - 'best_model': the fold model with highest test accuracy
+      - 'best_model_score': that model's test accuracy
     """
     fold_results = []
 
@@ -46,12 +58,14 @@ def cv_loop_bc(data, splits, val_ratio=0.2, C_grid=(0.0)):
         train_idx = np.asarray(train_idx)
         test_idx = np.asarray(test_idx)
 
+        # Split the training fold into inner-train and validation subsets
         n_train = len(train_idx)
         n_train_sub = int(round(n_train * (1.0 - val_ratio)))
 
         inner_train_idx = train_idx[:n_train_sub]
         val_idx = train_idx[n_train_sub:]
 
+        # Run the fold: C search + retrain + test evaluation
         fold_metrics = run_fold(
             data=data,
             train_idx=inner_train_idx,
@@ -61,19 +75,19 @@ def cv_loop_bc(data, splits, val_ratio=0.2, C_grid=(0.0)):
         )
         fold_results.append(fold_metrics)
 
-        # Actualizar mejor modelo global según test_accuracy
+        # Track the best model across all folds based on test accuracy
         if fold_metrics["test_accuracy"] > best_global_score:
             best_global_score = fold_metrics["test_accuracy"]
             best_global_model = fold_metrics["model"]
 
-    # ---- Agregación de métricas (media sobre folds) ----
+    # ---- Aggregate metrics (mean over folds) ----
     val_accs = [fr["val_accuracy"] for fr in fold_results]
     test_accs = [fr["test_accuracy"] for fr in fold_results]
     precisions = [fr["precision"] for fr in fold_results]
     recalls = [fr["recall"] for fr in fold_results]
     f1s = [fr["f1"] for fr in fold_results]
 
-    # Confusion matrices agregadas (suma de conteos)
+    # Sum confusion matrices across folds to get overall counts
     cms = [fr["cm"] for fr in fold_results]
     cm_sum = np.sum(cms, axis=0)
 
@@ -96,14 +110,18 @@ def cv_loop_bc(data, splits, val_ratio=0.2, C_grid=(0.0)):
 
 def run_fold(data, train_idx, val_idx, test_idx, C_grid):
     """
-    Ejecuta un fold con:
-      1) Búsqueda de C en validación.
-      2) Reentrenamiento con train+valid usando el mejor C.
-      3) Evaluación en test.
+    Executes a single cross-validation fold:
+      1) Grid search over C values using the validation set.
+      2) Retrains on train+val using the best C found.
+      3) Evaluates the final model on the test set.
+
+    Returns a dict with: best_C, val_accuracy, test_accuracy,
+    precision, recall, f1, confusion matrix, and the trained model.
     """
     X = np.asarray(data["x"])
     y = np.asarray(data["y"])  # keep original shape here
 
+    # Slice features and labels by fold indices
     X_train = X[train_idx]
     X_val = X[val_idx]
     X_test = X[test_idx]
@@ -112,18 +130,18 @@ def run_fold(data, train_idx, val_idx, test_idx, C_grid):
     y_val = y[val_idx]
     y_test = y[test_idx]
 
-    # FORZAR 1D antes de usar sklearn
+    # Flatten to 1D arrays as required by sklearn classifiers
     y_train = np.ravel(y_train)
     y_val = np.ravel(y_val)
     y_test = np.ravel(y_test)
 
-    # ---- Búsqueda de C usando el conjunto de validación ----
+    # ---- Grid search: find the C value with best validation accuracy ----
     best_C = None
     best_val_score = -np.inf
 
     for C in C_grid:
         clf = make_pipeline(
-            # StandardScaler(),
+            # StandardScaler(),  # scaling disabled for C search
             LogisticRegression(C=C, penalty="l2", solver="lbfgs", max_iter=1000),
         )
         clf.fit(X_train, y_train)
@@ -134,7 +152,7 @@ def run_fold(data, train_idx, val_idx, test_idx, C_grid):
             best_val_score = val_acc
             best_C = C
 
-    # ---- Reentrenar con train + val usando el mejor C ----
+    # ---- Retrain on the full train+val set with the best C ----
     train_val_idx = np.concatenate([train_idx, val_idx])
     X_train_val = X[train_val_idx]
     y_train_val = y[train_val_idx]
@@ -145,7 +163,7 @@ def run_fold(data, train_idx, val_idx, test_idx, C_grid):
     )
     best_model.fit(X_train_val, y_train_val)
 
-    # ---- Evaluación en test ----
+    # ---- Evaluate on the held-out test set ----
     y_test_pred = best_model.predict(X_test)
 
     test_accuracy = accuracy_score(y_test, y_test_pred)
@@ -182,41 +200,49 @@ if __name__ == "__main__":
     parser.add_argument("-f", "--n_folds", default=5, help="Number of cv folders")
     args = parser.parse_args()
 
+    # Fix random seeds for reproducibility
     random.seed(0)
     np.random.seed(0)
     torch.manual_seed(0)
 
     n_folds = args.n_folds
 
-    # Case 1
+    # Case 1: baseline feature set
     comb_0 = ["X1", "X2", "X3", "X4", "X5"]
-    # Case 1
+    # Case 2: extended feature set
     comb_1 = ["X1", "X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10"]
 
-    # Selected variables
+    # Choose which feature combination to use
     selected_combination = comb_0
 
     dfi = pd.DataFrame()
     dfo = pd.DataFrame()
+
+    # Collect all files in the input directory
     onlyfiles = [
         f
         for f in os.listdir(args.input_dir)
         if os.path.isfile(os.path.join(args.input_dir, f))
     ]
+
     for f in onlyfiles:
         file = os.path.join(args.input_dir, f)
         logging.info("Running conformal inference for file {}".format(file))
 
+        # Load and preprocess data from file
         data = load_data(file, selected_combination)
 
         data = load_data(file, selected_combination)
 
+        # Set up K-Fold cross-validation
         k_fold = KFold(n_splits=n_folds, random_state=42, shuffle=True)
         indexes = sorted(range(len(data["y"]) - 1))
         splits = k_fold.split(indexes)
 
+        # Run cross-validation loop
         m_list = cv_loop_bc(data, splits)
 
+        # Collect and print per-fold results
         acc_list = []
         for m in m_list:
             acc_list.append(m["accuracy"])

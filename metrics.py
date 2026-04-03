@@ -1,3 +1,4 @@
+# Evaluation metrics for classification and regression tasks, supporting sample weights.
 import copy
 import numpy as np
 from torchmetrics.classification import BinaryAccuracy, MultilabelAccuracy
@@ -6,6 +7,7 @@ from sklearn.metrics import roc_auc_score
 
 
 def weighted_binary_accuracy(yp, yt, w):
+    """Weighted binary accuracy: fraction of correct predictions weighted by sample weights."""
     weights = w / np.sum(w)
     yp_tag = np.round(yp)
     correct_results = (yp_tag == yt)
@@ -15,31 +17,37 @@ def weighted_binary_accuracy(yp, yt, w):
 
 
 def binary_accuracy(yp, yt):
+    """Unweighted binary accuracy using torchmetrics."""
     accuracy = BinaryAccuracy()
     return accuracy(yp, yt)
 
 
 def multiclass_accuracy(yp, yt, w, n_classes=2):
+    """Multiclass accuracy using torchmetrics multilabel accuracy."""
     accuracy = MultilabelAccuracy(task="multiclass", num_labels=n_classes)
     return accuracy(yp, yt)
 
 
 def weighted_mse_accuracy(yp, yt, w):
+    """Weighted mean squared error computed with numpy."""
     weights = w / np.sum(w)
     return np.sum(weights * np.pow(yp - yt, 2), axis=0)
 
 
 def mse_accuracy(yp, yt, w):
+    """Unweighted MSE using torchmetrics."""
     accuracy = MeanSquaredError()
     return accuracy(yp, yt)
 
 
 def weighted_precision(yp, yt, w):
+    """Weighted precision (currently implemented as weighted MSE — placeholder)."""
     weights = w / np.sum(w)
     return np.sum(weights * np.pow(yp - yt, 2), axis=0)
 
 
 def compute_metrics(weights, output, target, metric_type=0):
+    """Dispatch to classification or regression metrics based on metric_type (0=classification, 1=regression)."""
     if metric_type == 0:
         return compute_classification_metrics(weights, output, target)
     else:
@@ -47,6 +55,7 @@ def compute_metrics(weights, output, target, metric_type=0):
 
 
 def compute_classification_metrics(weights, output, target):
+    """Compute AUC, accuracy, recall, precision, F1, confusion matrix, and cross-entropy for binary classification."""
     if len(target) > 1:
         output = np.squeeze(np.asarray(output))
         weights = np.squeeze(np.asarray(weights))
@@ -77,6 +86,10 @@ def compute_classification_metrics(weights, output, target):
 
 
 def auc(weights, output, target):
+    """
+    Weighted AUC computed via pairwise comparison (Hand & Till method).
+    Returns macro-averaged AUC across all classes.
+    """
     unique_target = np.unique(target)
     all_auc = 0
     # output_classes = [np.round(output[i], decimals=2) for i in range(unique_target.shape[0])]
@@ -90,6 +103,7 @@ def auc(weights, output, target):
     for l, label in enumerate(unique_target):
         suma = 0
         auc = 0
+        # Sum pairwise weighted comparisons between class members and the rest
         for i in class_indices[l]:
             for j in rest_indices[l]:
                 a = weights[i] * weights[j]
@@ -107,6 +121,7 @@ def auc(weights, output, target):
 
 
 def cm(output, target, classes=2):
+    """Build a confusion matrix of shape (classes, classes) from hard predictions."""
     cma = np.zeros((classes, classes))
 
     # nt = target.numpy()
@@ -120,12 +135,17 @@ def cm(output, target, classes=2):
 
 
 def accuracy(weights, pred, target):
+    """Weighted accuracy: sum of weights for correct predictions divided by total weight."""
     correct_pred = (pred == target)
     acc = np.sum(correct_pred * weights) / np.sum(weights)
     return acc
 
 
 def recall(weights, pred, target):
+    """
+    Weighted recall. Uses macro-averaging when more than two classes are present,
+    otherwise computes standard binary recall for the positive class.
+    """
     if len(np.unique(target)) > 2:
         # Macro averaging
         total_recall = 0
@@ -145,6 +165,10 @@ def recall(weights, pred, target):
 
 
 def precision(weights, pred, target):
+    """
+    Weighted precision. Uses macro-averaging when more than two classes are present,
+    otherwise computes standard binary precision for the positive class.
+    """
     if len(np.unique(target)) > 2:
         # Macro averaging
         total_precision = 0
@@ -164,6 +188,7 @@ def precision(weights, pred, target):
 
 
 def f1(weights, pred, target):
+    """Weighted F1 score computed as the harmonic mean of precision and recall."""
     pr = precision(weights, pred, target)
     rc = recall(weights, pred, target)
     f1 = 2 * pr * rc / (pr + rc+  np.finfo(float).eps)
@@ -171,6 +196,7 @@ def f1(weights, pred, target):
 
 
 def cross_entropy(weights, output, target):
+    """Weighted cross-entropy for the positive class only (one-sided)."""
     weights = weights / np.sum(weights)
     yp = np.clip(output, 1e-7, 1 - 1e-7)
     term_1 = target * np.log(yp)
@@ -178,6 +204,7 @@ def cross_entropy(weights, output, target):
 
 
 def compute_regression_metrics(weights, pred, labels):
+    """Compute weighted MAE, MSE and R² for regression predictions."""
     weights = np.squeeze(weights)
     dif = np.squeeze(np.asarray(np.abs(pred - labels)))
     weighted_dif = np.multiply(weights, dif)
@@ -187,6 +214,7 @@ def compute_regression_metrics(weights, pred, labels):
     weighted_sq_dif = np.multiply(weights, sq_dif)
     mse = np.sum(weighted_sq_dif) / np.sum(weights)
 
+    # Weighted R²: 1 - (weighted SS_res / weighted SS_tot)
     norm_weights = weights / np.sum(weights)
     a = np.sum(np.multiply(np.power(dif, 2), norm_weights))
     b1 = np.squeeze(labels)
@@ -203,6 +231,7 @@ def compute_regression_metrics(weights, pred, labels):
 
 
 def compute_mean_metrics(list, classes=2, metric_type=0):
+    """Average a list of per-batch metric dicts into a single dict."""
     if metric_type == 0:
         return classification_mean_metrics(list, classes)
     else:
@@ -210,6 +239,10 @@ def compute_mean_metrics(list, classes=2, metric_type=0):
 
 
 def classification_mean_metrics(dict_list, classes=2):
+    """
+    Average classification metrics across a list of dicts.
+    Confusion matrices are summed element-wise rather than averaged.
+    """
     mean_dict = {}
     if dict_list:
         for key in dict_list[0].keys():
@@ -226,6 +259,7 @@ def classification_mean_metrics(dict_list, classes=2):
 
 
 def regression_mean_metrics(dict_list):
+    """Average regression metrics across a list of dicts."""
     mean_dict = {}
     if dict_list:
         for key in dict_list[0].keys():

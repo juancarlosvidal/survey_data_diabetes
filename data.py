@@ -1,3 +1,4 @@
+# Core dataset utilities: PyTorch Dataset wrapper and feature normalization helpers.
 import pandas as pd
 import numpy as np
 import torch
@@ -7,6 +8,8 @@ from sklearn.utils import compute_class_weight
 
 
 class CustomDataset(Dataset):
+    """PyTorch Dataset that wraps feature matrix x, label vector y, and sample weights w."""
+
     def __init__(self, x, y, w):
         self.x = x
         self.y = y
@@ -16,6 +19,7 @@ class CustomDataset(Dataset):
         return self.y.shape[0]
 
     def __getitem__(self, idx):
+        # Convert numpy arrays to tensors for a single sample
         xt = torch.from_numpy(self.x[idx, :])
         yt = torch.from_numpy(self.y[idx])
         wt = torch.from_numpy(self.w[idx])
@@ -23,6 +27,7 @@ class CustomDataset(Dataset):
 
 
 def num_to_onehot(sample):
+    """Convert a 1-D integer array into a one-hot encoded matrix (n_samples x n_categories)."""
     # Get unique values
     if len(sample.shape) > 1:
         sample = np.squeeze(sample)
@@ -35,6 +40,7 @@ def num_to_onehot(sample):
 
 
 def normalize_column(column):
+    """Min-max normalize a pandas Series or array to the [0, 1] range."""
     min_c = column.min()
     max_c = column.max()
     eps = np.finfo(float).eps
@@ -44,18 +50,18 @@ def normalize_column(column):
 
 def normalize_value(value, column):
     """
-    Normaliza un valor individual usando los parámetros de una columna.
+    Normalize a single value using the min/max of a reference column.
 
     Parameters:
     -----------
     value : float
-        Valor original a normalizar
-    column : pd.Series o np.array
-        Columna de referencia para obtener min/max
+        Original value to normalize.
+    column : pd.Series or np.array
+        Reference column used to derive min and max.
 
     Returns:
     --------
-    float : valor normalizado (0-1)
+    float : normalized value in the [0, 1] range.
     """
     min_c = column.min()
     max_c = column.max()
@@ -66,18 +72,18 @@ def normalize_value(value, column):
 
 def denormalize_value(normalized_value, column):
     """
-    Desnormaliza un valor (revierte la normalización).
+    Reverse min-max normalization for a single value.
 
     Parameters:
     -----------
     normalized_value : float
-        Valor normalizado (0-1)
-    column : pd.Series o np.array
-        Columna de referencia para obtener min/max
+        Normalized value (expected in [0, 1]).
+    column : pd.Series or np.array
+        Reference column used to derive min and max.
 
     Returns:
     --------
-    float : valor original
+    float : original (de-normalized) value.
     """
     min_c = column.min()
     max_c = column.max()

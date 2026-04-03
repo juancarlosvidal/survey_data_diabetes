@@ -1,3 +1,5 @@
+# Entry point for training and evaluating the conformal inference pipeline on simulated data.
+# Handles data loading, class balancing, feature scaling, and conformal prediction over multiple alpha levels.
 import os
 import argparse
 import pandas as pd
@@ -32,6 +34,7 @@ if __name__ == '__main__':
     parser.add_argument('-wd', '--weight_decay', default=0.01, help='Weight decay')
     args = parser.parse_args()
 
+    # Fix random seeds for reproducibility
     random.seed(0)
     np.random.seed(0)
     torch.manual_seed(0)
@@ -47,20 +50,21 @@ if __name__ == '__main__':
     patience_regression=6
     min_delta_regression=0.0
     dropout = 0.2
-    hidden_sizes_bc=[64]
-    hidden_sizes_rr=[64]
+    hidden_sizes_bc=[64]  # Hidden layer sizes for the classifier
+    hidden_sizes_rr=[64]  # Hidden layer sizes for the quantile regressor
 
 
-    
 
-    # Case 1
+
+    # Case 1: baseline feature set
     comb_0 = ['X1', 'X2', 'X3', 'X4', 'X5']
-    # Case 1
+    # Case 2: extended feature set
     comb_1 = ['X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'X7', 'X8', 'X9', 'X10']
 
     # Selected variables
     selected_combination = comb_0
 
+    # Alpha values to sweep: coverage = 1 - alpha
     alphas = np.linspace(0.1, 1.0, num=10)
     dfi = pd.DataFrame()
     dfo = pd.DataFrame()
@@ -71,6 +75,7 @@ if __name__ == '__main__':
 
         data = load_data(file, selected_combination)
 
+        # Random 75/25 train/test split
         n = len(data['y'])
         indices = random.sample(np.arange(n).tolist(), n)
         train_split = indices[:int((3*n) / 4)]
@@ -83,7 +88,7 @@ if __name__ == '__main__':
             'z': data['z'][train_split]
         }
 
-        # Scale training data
+        # Scale training data using StandardScaler (fit on train, apply to test)
         from sklearn.preprocessing import StandardScaler
         scaler = StandardScaler()
         train_data['x'] = scaler.fit_transform(train_data['x'])
@@ -92,11 +97,12 @@ if __name__ == '__main__':
         from sklearn.utils import resample
 
         y = train_data['y'].reshape(-1)
-        c1 = np.argwhere(y == 1.0).reshape(-1)
-        c2 = np.argwhere(y == 0.0).reshape(-1)
+        c1 = np.argwhere(y == 1.0).reshape(-1)  # Class 1 indices
+        c2 = np.argwhere(y == 0.0).reshape(-1)  # Class 0 indices
         print('C1: {}'.format(c1.shape))
         print('C2: {}'.format(c2.shape))
 
+        # Upsample the minority class to match the majority class size
         if c1.shape[0] < c2.shape[0]:
             c1_upsample = resample(c1, replace=True, n_samples=len(c2), random_state=42)
             upsampled = np.concatenate([c1_upsample, c2]).reshape(-1)
@@ -105,6 +111,7 @@ if __name__ == '__main__':
             upsampled = np.concatenate([c1, c2_upsample]).reshape(-1)
         print('Upsampled dataset: {}'.format(upsampled.shape))
 
+        # Rebuild train_data with balanced classes
         train_data = {
             'x': data['x'][upsampled],
             'y': data['y'][upsampled],
@@ -120,9 +127,10 @@ if __name__ == '__main__':
             'z': data['z'][test_split]
         }
 
-        # Scale test data
+        # Scale test data using the scaler fitted on the training set
         test_data['x'] = scaler.transform(test_data['x'])
 
+        # Train and evaluate conformal inference for each alpha level
         for alpha in alphas:
 
             predictor = train_conformance_inference(
@@ -147,12 +155,13 @@ if __name__ == '__main__':
             result = {
                 'filename': os.path.basename(f),
                 'alpha': alpha,
-                'correct': correct
+                'correct': correct  # Weighted fraction of correct predictions
             }
 
             output_df = pd.DataFrame([result])
             dfo = pd.concat([dfo, output_df], ignore_index=True)
 
+    # Save all conformal inference results to CSV
     print("Saving file: {}".format(os.path.join(args.output_dir, "out_ci.csv")))
     output_file = os.path.join(args.output_dir, os.path.basename(args.input_dir) + '_' + 'out_ci.csv')
     dfo.to_csv(output_file)

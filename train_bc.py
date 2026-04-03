@@ -1,3 +1,4 @@
+# Cross-validation training loop for the binary classification (BCE) model.
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -6,14 +7,22 @@ from sklearn.preprocessing import StandardScaler
 from data import CustomDataset
 from utils import run_epoch
 from metrics import classification_mean_metrics
-from models import BinaryClassificacionModel
+from models import BinaryClassificationModel
 from losses import CustomBCELoss
 import logging
 
 
 def cv_loop_bc(data, splits, n_epochs, batch_size, learning_rate, weight_decay,
                patience=5, min_delta=0, dropout=0.20, hidden_sizes=None):
+    """
+    Run K-fold cross-validation for the binary classification model.
 
+    Tracks the best model (lowest validation loss) across all folds.
+
+    Returns:
+    --------
+    tuple: (best_model, mean_classification_metrics_dict)
+    """
     model = None
     min_loss = np.inf
     metrics_list = []
@@ -38,6 +47,7 @@ def cv_loop_bc(data, splits, n_epochs, batch_size, learning_rate, weight_decay,
         )
 
         metrics_list.append(fold_test_metrics)
+        # Keep the model with the lowest validation loss across folds
         if fold_min_loss < min_loss:
             model = fold_model
             min_loss = fold_min_loss
@@ -48,7 +58,16 @@ def cv_loop_bc(data, splits, n_epochs, batch_size, learning_rate, weight_decay,
 # def run_fold(train_dl, val_dl, test_dl, n_epochs, learning_rate, weight_decay, best_error):
 def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, learning_rate, weight_decay,
              patience=5, min_delta=0, dropout=0.20, hidden_sizes=None):
+    """
+    Train and evaluate the binary classification model on a single fold.
 
+    Uses early stopping based on validation loss. Learning rate is reduced at
+    50% and 75% of total epochs via MultiStepLR.
+
+    Returns:
+    --------
+    tuple: (best_model, min_val_loss, test_metrics_dict)
+    """
     min_loss = np.inf
     best_model = None
 
@@ -61,6 +80,7 @@ def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, lea
     test_input, test_target, test_weight = \
         input[test_split], target[test_split], weight[test_split]
 
+    # Create DataLoaders for each split
     train_loader, val_loader, test_loader = \
         DataLoader(CustomDataset(train_input, train_target, train_weight), batch_size=batch_size), \
         DataLoader(CustomDataset(val_input, val_target, val_weight), batch_size=batch_size), \
@@ -71,7 +91,7 @@ def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, lea
     output_size = 1
     if hidden_sizes is None:
         hidden_sizes = [10, 5, 2]
-    model = BinaryClassificacionModel(input_size=input_size, output_size=output_size, dropout=dropout, hidden_sizes=hidden_sizes)
+    model = BinaryClassificationModel(input_size=input_size, output_size=output_size, dropout=dropout, hidden_sizes=hidden_sizes)
 
     # Declaring the criterion
     criterion = CustomBCELoss()
@@ -80,10 +100,10 @@ def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, lea
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
     # optimizer = torch.optim.SGD(model.parameters(), lr=learning_rate)
 
-    # Declaring the scheduler
+    # Declaring the scheduler: reduce LR at 50% and 75% of training
     scheduler = torch.optim.lr_scheduler.MultiStepLR(optimizer, milestones=[0.5 * n_epochs, 0.75 * n_epochs], gamma=0.1)
 
-    counter = 0
+    counter = 0  # Early stopping patience counter
     for epoch in range(1, n_epochs + 1):
         # ####  TRAIN LOOP  #### #
         model, train_loss, _ = run_epoch(
@@ -124,7 +144,7 @@ def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, lea
             counter += 1
             logging.debug('Delta count {} and val_loss {:.3f}'.format(counter, val_loss))
             if counter >= patience:
-                break
+                break  # Early stopping triggered
 
     # # Now we're going to wrap the model with a decorator that adds temperature scaling
     # model_t = ModelWithTemperature(best_model)
@@ -151,4 +171,3 @@ def run_fold(data, train_split, val_split, test_split, n_epochs, batch_size, lea
         ))
 
     return model_t, min_loss, test_metrics
-

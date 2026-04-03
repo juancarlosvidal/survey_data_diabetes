@@ -1,3 +1,4 @@
+# Data loader for validation datasets (reduced NHANES variable set, uniform weights).
 import pandas as pd
 import numpy as np
 import torch
@@ -9,12 +10,33 @@ from data import normalize_column, num_to_onehot
 
 
 def load_data(file, variables, output_var):
+    """
+    Load a validation CSV file with a reduced NHANES variable set and uniform sample weights.
+
+    Continuous variables are min-max normalized; categorical variables are one-hot encoded.
+    Unlike data_real.py, all sample weights are set to 1 (no survey weighting).
+
+    Parameters:
+    -----------
+    file : str
+        Path to the CSV file.
+    variables : list of str
+        Subset of supported variable codes to use as features.
+    output_var : str
+        Name of the target column.
+
+    Returns:
+    --------
+    dict with keys: 'seqn', 'x', 'x_norm', 'y', 'w', 'z', 'sigma', 'colnames'
+    """
     # Load csv
     df = pd.read_csv(file, index_col=0)
 
-    L = []
-    L_norm = []
+    L = []       # Raw (unnormalized) features
+    L_norm = []  # Normalized features
     colnames = []
+
+    # Supported continuous variables (subset used for validation)
     int_variables = [
         "RIDAGEYR.x",
         "BMXHT",
@@ -30,6 +52,7 @@ def load_data(file, variables, output_var):
         "LBXGH_39",
     ]
 
+    # Supported categorical variables
     cat_variables = [
         "RIAGENDR",
     ]
@@ -59,12 +82,14 @@ def load_data(file, variables, output_var):
     x = np.hstack(L).astype("float32")
     x_norm = np.hstack(L_norm).astype("float32")
     y = df[output_var].values.astype("float32").reshape(-1, 1)  # nn.BCELoss()
+    # Use uniform weights (no survey weighting for validation)
     # w = 1 / df["wtmec4yr_adj_norm"].values.astype("float32").reshape(-1, 1)
     w = np.ones((len(df), 1), dtype="float32")
 
+    # Random noise term for conformal inference
     # z = np.random.uniform(0, 1, len(y)).reshape(-1, 1)
     z = np.random.standard_normal(len(y)).reshape(-1, 1)
-    sigma = 0.01
+    sigma = 0.01  # Noise scale
 
     # scaler = StandardScaler()
     # x = scaler.fit_transform(x)

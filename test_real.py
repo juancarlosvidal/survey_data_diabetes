@@ -1,3 +1,5 @@
+# Entry point for training and evaluating the binary classification model on real NHANES data.
+# Handles data loading, class balancing via upsampling, feature scaling, and K-fold CV.
 import os
 import argparse
 import pandas as pd
@@ -30,6 +32,7 @@ if __name__ == '__main__':
     parser.add_argument('-wd', '--weight_decay', default=0.01, help='Weight decay')
     args = parser.parse_args()
 
+    # Fix random seeds for reproducibility
     random.seed(0)
     np.random.seed(0)
     torch.manual_seed(0)
@@ -47,6 +50,7 @@ if __name__ == '__main__':
     # hidden_sizes=[10, 5, 2]
 
 
+    # Feature combinations to experiment with (NHANES variable codes)
     # Bioch: A1c, FPG, cholesterol, triglycerides
     # Metadata: age and gender
     # Clinical measures:  body mass index, waist circunference, diastolic and diastolic pressure, pulse, cholesterol
@@ -70,7 +74,7 @@ if __name__ == '__main__':
     comb_6 = ['BMXHT', 'BMXWT', 'BMXBMI', 'BMXWAIST', 'BPXDI1', 'BPXSY1', 'BPXPLS',
               'BPXDI1']
 
-    # Selected variables
+    # Select the feature combination to use based on the CLI argument
     all_combinations = [comb_0, comb_1, comb_2, comb_3, comb_4, comb_5, comb_6]
     selected_combination = all_combinations[int(args.combination)]
     output_var = 'diabetes'
@@ -85,6 +89,7 @@ if __name__ == '__main__':
 
         data = load_data(file, selected_combination, output_var)
 
+        # Random 75/25 train/test split
         n = len(data['y'])
         indices = random.sample(np.arange(n).tolist(), n)
         train_split = indices[:int((3*n) / 4)]
@@ -98,12 +103,12 @@ if __name__ == '__main__':
             'z': data['z'][train_split]
         }
 
-        # Scale training data
+        # Scale training data using StandardScaler (fit on train, apply to test)
         from sklearn.preprocessing import StandardScaler
         scaler = StandardScaler()
         train_data['x'] = scaler.fit_transform(train_data['x'])
 
-        # Upsample unbalanced data
+        # Upsample the minority class (diabetic) to match non-diabetic count
         from sklearn.utils import resample
         y = train_data['y'].reshape(-1)
         diabetic = np.argwhere(y == 1.0).reshape(-1)
@@ -115,6 +120,7 @@ if __name__ == '__main__':
         upsampled = np.concatenate([diabetic_upsample, nondiabetic]).reshape(-1)
         print('Upsampled dataset: {}'.format(upsampled.shape))
 
+        # Rebuild train_data from original (unscaled) features after upsampling
         train_data = {
             'seqn': data['seqn'][upsampled],
             'x': data['x'][upsampled],
@@ -131,17 +137,19 @@ if __name__ == '__main__':
             'z': data['z'][test_split]
         }
 
-        # Scale test data
+        # Scale test data using the scaler fitted on the training set
         test_data['x'] = scaler.transform(test_data['x'])
 
         from train_bc import cv_loop_bc
         from sklearn.model_selection import KFold
         from metrics import compute_classification_metrics
 
+        # Set up K-Fold cross-validation on the training data
         k_fold = KFold(n_splits=n_folds, random_state=42, shuffle=True)
         indexes = sorted(range(len(train_data['y']) - 1))
         splits = k_fold.split(indexes)
 
+        # Train the binary classification model via cross-validation
         model_ce, metrics_ce = cv_loop_bc(
             data=train_data,
             splits=splits,
@@ -169,14 +177,13 @@ if __name__ == '__main__':
         }
         logging.info(result)
 
+        # Evaluate the best model on the held-out test set
         model_ce.eval()
         device = get_device()
         with torch.no_grad():
             yp = model_ce(torch.from_numpy(test_data['x']).to(device)).cpu().detach().numpy()
         results_test = compute_classification_metrics(test_data['w'], yp, test_data['y'])
         logging.info(results_test)
-
-
 
 
 
@@ -211,6 +218,3 @@ if __name__ == '__main__':
     # print("Saving file: {}".format(os.path.join(args.output_dir, "out_ci.csv")))
     # output_file = os.path.join(args.output_dir, os.path.basename(args.input_dir) + '_' + 'out_ci.csv')
     # dfo.to_csv(output_file)
-
-
-

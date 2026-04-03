@@ -1,9 +1,11 @@
+# Neural network model definitions for binary classification and regression.
 import torch
 import torch.nn as nn
 from utils import get_device
 
 
 def init_weights(m):
+    """Initialize Linear layer weights with Xavier uniform and biases with a small constant."""
     if isinstance(m, nn.Linear):
         # Opt 1
         nn.init.xavier_uniform_(m.weight)
@@ -16,6 +18,8 @@ def init_weights(m):
 
 
 class LogisticRegression(nn.Module):
+    """Single-layer logistic regression model (linear + sigmoid)."""
+
     def __init__(self, input_dim, output_dim):
         super(LogisticRegression, self).__init__()
         self.linear = nn.Linear(input_dim, output_dim)
@@ -26,13 +30,20 @@ class LogisticRegression(nn.Module):
         return outputs
 
 
-class BinaryClassificacionModel(nn.Module):
+class BinaryClassificationModel(nn.Module):
+    """
+    Multilayer Perceptron for binary classification.
+    Each hidden layer consists of: Linear -> BatchNorm1d -> ReLU -> Dropout.
+    The output layer uses a Sigmoid activation.
+    """
+
     def __init__(self, input_size, output_size, dropout, hidden_sizes):
-        super(BinaryClassificacionModel, self).__init__()
+        super(BinaryClassificationModel, self).__init__()
         if len(hidden_sizes) <= 0:
             raise Exception("Sorry, the number of hidden layers must be greater than 0")
         self.layers = nn.ModuleList()
         self.input_size = input_size
+        # Build hidden layers dynamically from the provided size list
         for size in hidden_sizes:
             self.layers.append(nn.Linear(input_size, size))
             self.layers.append(nn.BatchNorm1d(size))
@@ -46,6 +57,7 @@ class BinaryClassificacionModel(nn.Module):
         self.layers.apply(init_weights)
 
     def forward(self, input_data):
+        """Forward pass: sequentially apply all layers."""
         for layer in self.layers:
             input_data = layer(input_data)
         return input_data
@@ -55,7 +67,7 @@ class BinaryClassificacionModel(nn.Module):
     #
     #
     #     """Multilayer Perceptron for classification"""
-    #     super(BinaryClassificacionModel, self).__init__()
+    #     super(BinaryClassificationModel, self).__init__()
     #     self.layers = nn.Sequential(
     #         h1 = input_dim
     #         for h2 in hidden_dims:
@@ -112,12 +124,19 @@ class BinaryClassificacionModel(nn.Module):
 #         return self.layers(x)
 
 class RegressionModel(nn.Module):
+    """
+    Multilayer Perceptron for regression (quantile estimation in conformal inference).
+    Each hidden layer consists of: Linear -> BatchNorm1d -> ReLU -> Dropout.
+    No activation on the output layer.
+    """
+
     def __init__(self, input_size, output_size, dropout, hidden_sizes):
         super(RegressionModel, self).__init__()
         if len(hidden_sizes) <= 0:
             raise Exception("Sorry, the number of hidden layers must be greater than 0")
         self.layers = nn.ModuleList()
         self.input_size = input_size
+        # Build hidden layers dynamically from the provided size list
         for size in hidden_sizes:
             self.layers.append(nn.Linear(input_size, size))
             self.layers.append(nn.BatchNorm1d(size))
@@ -130,6 +149,7 @@ class RegressionModel(nn.Module):
         self.layers.apply(init_weights)
 
     def forward(self, input_data):
+        """Forward pass: sequentially apply all layers."""
         for layer in self.layers:
             input_data = layer(input_data)
         return input_data

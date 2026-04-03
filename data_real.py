@@ -1,3 +1,4 @@
+# Data loader for real NHANES datasets, with separate handling for continuous and categorical variables.
 import pandas as pd
 import numpy as np
 import torch
@@ -9,12 +10,32 @@ from data import normalize_column, num_to_onehot
 
 
 def load_data(file, variables, output_var):
+    """
+    Load a real-data CSV file (NHANES format) and return a data dict for model training.
+
+    Continuous variables are min-max normalized; categorical variables are one-hot encoded.
+
+    Parameters:
+    -----------
+    file : str
+        Path to the CSV file.
+    variables : list of str
+        Subset of supported NHANES variable codes to use as features.
+    output_var : str
+        Name of the target column (e.g., 'diabetes').
+
+    Returns:
+    --------
+    dict with keys: 'seqn', 'x', 'x_norm', 'y', 'w', 'z', 'sigma', 'colnames'
+    """
     # Load csv
     df = pd.read_csv(file, index_col=0)
 
-    L = []
-    L_norm = []
+    L = []       # Raw (unnormalized) features
+    L_norm = []  # Normalized features
     colnames = []
+
+    # Supported continuous (integer-scale) NHANES variables
     int_variables = [
         "INQ020_7",
         "INDFMMPI_7",
@@ -36,6 +57,7 @@ def load_data(file, variables, output_var):
         "LBXGH_39",
     ]
 
+    # Supported categorical NHANES variables (will be one-hot encoded)
     cat_variables = [
         "BPQ020_40",
         "HIQ011_1",
@@ -78,12 +100,14 @@ def load_data(file, variables, output_var):
     x = np.hstack(L).astype("float32")
     x_norm = np.hstack(L_norm).astype("float32")
     y = df[output_var].values.astype("float32").reshape(-1, 1)  # nn.BCELoss()
+    # Inverse-probability weights normalized to sum to 1
     w = 1 / df["wtmec4yr_adj_norm"].values.astype("float32").reshape(-1, 1)
     w = w / np.sum(w)
 
+    # Random noise term for conformal inference
     # z = np.random.uniform(0, 1, len(y)).reshape(-1, 1)
     z = np.random.standard_normal(len(y)).reshape(-1, 1)
-    sigma = 0.01
+    sigma = 0.01  # Noise scale
 
     # scaler = StandardScaler()
     # x = scaler.fit_transform(x)
